@@ -1,0 +1,7 @@
+com.deepcam.viewer:style/AppTheme = 0x7f040000
+com.deepcam.viewer:layout/activity_main = 0x7f030000
+com.deepcam.viewer:id/recordBtn = 0x7f020000
+com.deepcam.viewer:id/videoView = 0x7f020002
+com.deepcam.viewer:style/AppTheme.Fullscreen = 0x7f040001
+com.deepcam.viewer:id/status = 0x7f020001
+com.deepcam.viewer:drawable/logo_deepcam = 0x7f010000

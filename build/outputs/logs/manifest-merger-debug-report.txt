@@ -1,0 +1,97 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:2:1-43:12
+INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:2:1-43:12
+INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:2:1-43:12
+INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:2:1-43:12
+	package
+		INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml
+	android:versionName
+		INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml
+	android:versionCode
+		INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:2:11-69
+uses-permission#android.permission.INTERNET
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:5:5-67
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:5:22-64
+uses-permission#android.permission.ACCESS_NETWORK_STATE
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:6:5-79
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:6:22-76
+uses-permission#android.permission.ACCESS_WIFI_STATE
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:7:5-76
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:7:22-73
+uses-permission#android.permission.CHANGE_NETWORK_STATE
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:8:5-79
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:8:22-76
+uses-permission#android.permission.ACCESS_FINE_LOCATION
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:11:5-79
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:11:22-76
+uses-permission#android.permission.NEARBY_WIFI_DEVICES
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:14:5-15:58
+	android:usesPermissionFlags
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:15:9-55
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:14:22-75
+uses-permission#android.permission.WRITE_EXTERNAL_STORAGE
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:18:5-19:38
+	android:maxSdkVersion
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:19:9-35
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:18:22-78
+uses-permission#android.permission.READ_EXTERNAL_STORAGE
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:20:5-21:38
+	android:maxSdkVersion
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:21:9-35
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:20:22-77
+application
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:23:5-42:19
+INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:23:5-42:19
+	android:extractNativeLibs
+		INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml
+	android:label
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:25:9-32
+	android:resizeableActivity
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:28:9-42
+	android:allowBackup
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:24:9-35
+	android:theme
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:26:9-40
+	android:usesCleartextTraffic
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:27:9-44
+activity#com.deepcam.viewer.MainActivity
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:30:9-40:20
+	android:screenOrientation
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:32:13-49
+	android:exported
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:33:13-36
+	android:configChanges
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:34:13-74
+	android:theme
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:35:13-55
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:31:13-41
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:36:13-39:29
+action#android.intent.action.MAIN
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:37:17-69
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:37:25-66
+category#android.intent.category.LAUNCHER
+ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:38:17-77
+	android:name
+		ADDED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml:38:27-74
+uses-sdk
+INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml
+INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /Users/test/Downloads/app 4/src/main/AndroidManifest.xml

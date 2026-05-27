@@ -1,0 +1,7 @@
+int drawable logo_deepcam 0x7f010000
+int id recordBtn 0x7f020000
+int id status 0x7f020001
+int id videoView 0x7f020002
+int layout activity_main 0x7f030000
+int style AppTheme 0x7f040000
+int style AppTheme_Fullscreen 0x7f040001

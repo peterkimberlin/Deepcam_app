@@ -1,0 +1,91 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.deepcam.viewer"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="34" />
+10
+11    <!-- Network + Wi-Fi status -->
+12    <uses-permission android:name="android.permission.INTERNET" />
+12-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:5:5-67
+12-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:5:22-64
+13    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+13-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:6:5-79
+13-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:6:22-76
+14    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+14-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:7:5-76
+14-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:7:22-73
+15    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+15-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:8:5-79
+15-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:8:22-76
+16
+17    <!-- Needed to read SSID/BSSID on modern Android -->
+18    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+18-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:11:5-79
+18-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:11:22-76
+19
+20    <!-- Android 13+ Wi-Fi scan/connect related permission. -->
+21    <uses-permission
+21-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:14:5-15:58
+22        android:name="android.permission.NEARBY_WIFI_DEVICES"
+22-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:14:22-75
+23        android:usesPermissionFlags="neverForLocation" />
+23-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:15:9-55
+24
+25    <!-- Storage for saving photos/videos -->
+26    <uses-permission
+26-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:18:5-19:38
+27        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+27-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:18:22-78
+28        android:maxSdkVersion="28" />
+28-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:19:9-35
+29    <uses-permission
+29-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:20:5-21:38
+30        android:name="android.permission.READ_EXTERNAL_STORAGE"
+30-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:20:22-77
+31        android:maxSdkVersion="32" />
+31-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:21:9-35
+32
+33    <application
+33-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:23:5-42:19
+34        android:allowBackup="true"
+34-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:24:9-35
+35        android:debuggable="true"
+36        android:extractNativeLibs="false"
+37        android:label="DeepCAM"
+37-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:25:9-32
+38        android:resizeableActivity="true"
+38-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:28:9-42
+39        android:theme="@style/AppTheme"
+39-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:26:9-40
+40        android:usesCleartextTraffic="true" >
+40-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:27:9-44
+41        <activity
+41-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:30:9-40:20
+42            android:name="com.deepcam.viewer.MainActivity"
+42-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:31:13-41
+43            android:configChanges="orientation|screenSize|keyboardHidden"
+43-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:34:13-74
+44            android:exported="true"
+44-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:33:13-36
+45            android:screenOrientation="portrait"
+45-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:32:13-49
+46            android:theme="@style/AppTheme.Fullscreen" >
+46-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:35:13-55
+47            <intent-filter>
+47-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:36:13-39:29
+48                <action android:name="android.intent.action.MAIN" />
+48-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:37:17-69
+48-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:37:25-66
+49
+50                <category android:name="android.intent.category.LAUNCHER" />
+50-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:38:17-77
+50-->/Users/test/Downloads/app 4/src/main/AndroidManifest.xml:38:27-74
+51            </intent-filter>
+52        </activity>
+53    </application>
+54
+55</manifest>
