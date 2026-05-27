@@ -82,7 +82,9 @@ public class MainActivity extends Activity {
     private volatile long recordStartTime = 0;
     private volatile int recordedFrames = 0;
     private File recordDir = null;
-    private int cmdId = 0x04D3;
+    private volatile int cmdId = 0x04D3;
+    private volatile boolean keepAliveRunning = false;
+    private static final int MAX_RECONNECT = 999;
 
     // Auto-connect
     private final Runnable autoConnectCheck = new Runnable() {
@@ -376,7 +378,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ── Stream control ──
+    // ── Stream control (V3: auto-reconnect) ──
 
     private void startStream() {
         if (running) return;
@@ -384,15 +386,32 @@ public class MainActivity extends Activity {
         frameCount.set(0);
         firstFrameTime = 0;
         setStatus("● Live", 0xFF00FF66);
-        io.execute(this::streamLoop);
+        io.execute(this::reconnectLoop);
     }
 
     private void stopStream() {
         running = false;
+        keepAliveRunning = false;
         if (recording) toggleRecording();
         DatagramSocket s = controlSocket;
         controlSocket = null;
         try { if (s != null && !s.isClosed()) s.close(); } catch (Exception ignored) {}
+    }
+
+    /** V3: Auto-reconnect wrapper — restarts stream on drop */
+    private void reconnectLoop() {
+        int attempt = 0;
+        while (running && attempt < MAX_RECONNECT) {
+            attempt++;
+            final int att = attempt;
+            if (attempt > 1) {
+                handler.post(() -> setStatus("🔄 Reconnecting #" + att, 0xFFFFCC00));
+                try { Thread.sleep(1500); } catch (InterruptedException e) { break; }
+            }
+            streamLoop();
+            if (!running) break;
+        }
+        handler.post(() -> setStatus("⏹ Disconnected", 0xFFFF6600));
     }
 
     // ── Protocol (SETCMD + heartbeat) ──
@@ -435,7 +454,7 @@ public class MainActivity extends Activity {
             controlSocket = sock;
             InetAddress cam = InetAddress.getByName(CAM_IP);
 
-            // Init
+            // Init sequence
             cmdId = 0x04D3;
             byte[] hb = mkHeartbeat();
             byte[][] init = {
@@ -456,28 +475,23 @@ public class MainActivity extends Activity {
             sock.send(new DatagramPacket(mkQuery(cmdId++), 14, cam, CONTROL_PORT));
             sock.send(new DatagramPacket(mkVideoStart(cmdId++), 24, cam, CONTROL_PORT));
 
-            // Receive loop
-            sock.setSoTimeout(150);
+            // V3: Start SEPARATE keep-alive thread
+            final DatagramSocket ksock = sock;
+            final InetAddress kcam = cam;
+            keepAliveRunning = true;
+            io.execute(() -> keepAliveLoop(ksock, kcam));
+
+            // Receive-only loop (no send — keep-alive is in its own thread)
+            sock.setSoTimeout(3000);
             byte[] buf = new byte[65535];
             DatagramPacket pkt = new DatagramPacket(buf, buf.length);
             ByteArrayOutputStream frameBuf = new ByteArrayOutputStream(128 * 1024);
-            int pktCount = 0, timeoutCount = 0;
-            long lastCmd = System.currentTimeMillis(), lastHb = lastCmd;
+            int timeoutCount = 0;
 
             while (running && !sock.isClosed()) {
-                long now = System.currentTimeMillis();
-                if (now - lastCmd > 200) {
-                    sock.send(new DatagramPacket(mkConfig(cmdId++), 18, cam, CONTROL_PORT));
-                    lastCmd = now;
-                }
-                if (now - lastHb > 1000) {
-                    sock.send(new DatagramPacket(hb, 24, cam, VIDEO_PORT));
-                    lastHb = now;
-                }
-
                 try {
                     sock.receive(pkt);
-                    pktCount++; timeoutCount = 0;
+                    timeoutCount = 0;
                     int len = pkt.getLength(), off = pkt.getOffset();
                     if (len < 24) continue;
 
@@ -485,7 +499,11 @@ public class MainActivity extends Activity {
                         int type = buf[off + 1] & 0xFF;
                         if (type == 0x01) {
                             if (frameBuf.size() > 100) {
-                                deliverFrame(frameBuf.toByteArray());
+                                byte[] jpg = frameBuf.toByteArray();
+                                // V3: Validate JPEG SOI marker
+                                if (jpg.length > 2 && (jpg[0] & 0xFF) == 0xFF && (jpg[1] & 0xFF) == 0xD8) {
+                                    deliverFrame(jpg);
+                                }
                             }
                             frameBuf.reset();
                             frameBuf.write(buf, off + 24, len - 24);
@@ -494,17 +512,44 @@ public class MainActivity extends Activity {
                         }
                     }
                 } catch (java.net.SocketTimeoutException e) {
-                    if (++timeoutCount > 50) break;
+                    if (++timeoutCount > 5) break; // 5 x 3s = 15s no data
                 }
             }
         } catch (Exception e) {
-            final String msg = e.getMessage();
-            handler.post(() -> setStatus("⚠ " + msg, 0xFFFF6600));
+            if (running) {
+                final String msg = e.getMessage();
+                handler.post(() -> setStatus("⚠ " + msg, 0xFFFF6600));
+            }
         } finally {
-            try { if (sock != null && !sock.isClosed()) sock.close(); } catch (Exception ignored) {}
-            running = false;
-            handler.post(() -> setStatus("⏹ Disconnected", 0xFFFF6600));
+            keepAliveRunning = false;
+            DatagramSocket s = controlSocket;
+            controlSocket = null;
+            try { if (s != null && !s.isClosed()) s.close(); } catch (Exception ignored) {}
+            // Don't set running=false here — reconnectLoop handles that
         }
+    }
+
+    /** V3: Dedicated keep-alive thread — never blocked by receive() */
+    private void keepAliveLoop(DatagramSocket sock, InetAddress cam) {
+        byte[] hb = mkHeartbeat();
+        long lastHb = 0;
+        try {
+            while (keepAliveRunning && running && !sock.isClosed()) {
+                long now = System.currentTimeMillis();
+                // SETCMD config every 200ms
+                try {
+                    sock.send(new DatagramPacket(mkConfig(cmdId++), 18, cam, CONTROL_PORT));
+                } catch (Exception ignored) { break; }
+                // Heartbeat every 1s
+                if (now - lastHb > 1000) {
+                    try {
+                        sock.send(new DatagramPacket(hb, 24, cam, VIDEO_PORT));
+                    } catch (Exception ignored) { break; }
+                    lastHb = now;
+                }
+                Thread.sleep(200);
+            }
+        } catch (InterruptedException ignored) {}
     }
 
     // ── Frame delivery ──
