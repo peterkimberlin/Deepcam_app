@@ -31,6 +31,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -164,6 +165,26 @@ public class MainActivity extends Activity {
         fpsText.setTextSize(11);
         fpsText.setGravity(Gravity.END);
         topBar.addView(fpsText, new LinearLayout.LayoutParams(-2, -2));
+
+        // Bezel/Full toggle switch
+        Switch scaleSwitch = new Switch(this);
+        scaleSwitch.setText("Full");
+        scaleSwitch.setTextColor(0xCCFFFFFF);
+        scaleSwitch.setTextSize(10);
+        scaleSwitch.setChecked(false); // default = bezel (FIT_CENTER)
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(-2, -2);
+        swLp.setMarginStart(dp(12));
+        scaleSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            if (checked) {
+                viewfinder.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                scaleSwitch.setText("Full");
+            } else {
+                viewfinder.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                scaleSwitch.setText("Fit");
+            }
+        });
+        scaleSwitch.setText("Fit");
+        topBar.addView(scaleSwitch, swLp);
 
         FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
         root.addView(topBar, topLp);
