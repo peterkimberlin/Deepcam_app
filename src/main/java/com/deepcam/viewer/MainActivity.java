@@ -545,8 +545,11 @@ public class MainActivity extends Activity {
                         if (type == 0x01) {
                             if (frameBuf.size() > 100) {
                                 byte[] jpg = frameBuf.toByteArray();
-                                // V3: Validate JPEG SOI marker
-                                if (jpg.length > 2 && (jpg[0] & 0xFF) == 0xFF && (jpg[1] & 0xFF) == 0xD8) {
+                                // V3: Validate JPEG SOI (FF D8) + EOI (FF D9)
+                                int jl = jpg.length;
+                                if (jl > 4
+                                    && (jpg[0] & 0xFF) == 0xFF && (jpg[1] & 0xFF) == 0xD8
+                                    && (jpg[jl-2] & 0xFF) == 0xFF && (jpg[jl-1] & 0xFF) == 0xD9) {
                                     deliverFrame(jpg);
                                 }
                             }
