@@ -186,6 +186,21 @@ public class MainActivity extends Activity {
         scaleSwitch.setText("Fit");
         topBar.addView(scaleSwitch, swLp);
 
+        // Rotate 90° button
+        TextView rotateBtn = new TextView(this);
+        rotateBtn.setText("↻");
+        rotateBtn.setTextColor(0xCCFFFFFF);
+        rotateBtn.setTextSize(18);
+        rotateBtn.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams rotLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        rotLp.setMarginStart(dp(8));
+        rotLp.gravity = Gravity.CENTER_VERTICAL;
+        rotateBtn.setOnClickListener(v -> {
+            float r = (viewfinder.getRotation() + 90) % 360;
+            viewfinder.setRotation(r);
+        });
+        topBar.addView(rotateBtn, rotLp);
+
         FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
         root.addView(topBar, topLp);
 
