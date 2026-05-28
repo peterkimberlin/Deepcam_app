@@ -582,9 +582,16 @@ public class MainActivity extends Activity {
 
     // ── Frame delivery ──
 
+    private volatile boolean framePending = false;
+    private Bitmap currentBitmap = null;
+    private long lastFpsUpdate = 0;
+
     private void deliverFrame(byte[] jpg) {
         int fc = frameCount.incrementAndGet();
         if (firstFrameTime == 0) firstFrameTime = System.currentTimeMillis();
+
+        // Skip if previous frame hasn't been displayed yet (prevent queue pile-up)
+        if (framePending) return;
 
         Bitmap bmp = BitmapFactory.decodeByteArray(jpg, 0, jpg.length);
         if (bmp == null) return;
@@ -602,13 +609,25 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {}
         }
 
-        // Update UI
-        final Bitmap finalBmp = bmp;
+        // Update UI — swap bitmap atomically, recycle old one
+        framePending = true;
+        final Bitmap newBmp = bmp;
+        final int fcount = fc;
         handler.post(() -> {
-            viewfinder.setImageBitmap(finalBmp);
-            long elapsed = System.currentTimeMillis() - firstFrameTime;
-            float fps = elapsed > 0 ? (fc * 1000f / elapsed) : 0;
-            fpsText.setText(String.format(Locale.US, "%.0f FPS  %dx%d", fps, finalBmp.getWidth(), finalBmp.getHeight()));
+            Bitmap old = currentBitmap;
+            currentBitmap = newBmp;
+            viewfinder.setImageBitmap(newBmp);
+            if (old != null && old != newBmp) old.recycle();
+            framePending = false;
+
+            // Throttle FPS text updates to every 500ms
+            long now = System.currentTimeMillis();
+            if (now - lastFpsUpdate > 500) {
+                lastFpsUpdate = now;
+                long elapsed = now - firstFrameTime;
+                float fps = elapsed > 0 ? (fcount * 1000f / elapsed) : 0;
+                fpsText.setText(String.format(Locale.US, "%.0f FPS  %dx%d", fps, newBmp.getWidth(), newBmp.getHeight()));
+            }
         });
     }
 
