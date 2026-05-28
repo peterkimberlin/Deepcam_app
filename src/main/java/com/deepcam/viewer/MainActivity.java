@@ -151,12 +151,14 @@ public class MainActivity extends Activity {
         logo.setAdjustViewBounds(true);
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(120), dp(36));
         logoLp.setMarginEnd(dp(8));
+        logo.setOnClickListener(v -> openWifiSettings());
         topBar.addView(logo, logoLp);
 
         statusText = new TextView(this);
         statusText.setText("⏳ Connecting...");
         statusText.setTextColor(0xFFFFCC00);
         statusText.setTextSize(11);
+        statusText.setOnClickListener(v -> openWifiSettings());
         topBar.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1));
 
         fpsText = new TextView(this);
@@ -764,6 +766,18 @@ public class MainActivity extends Activity {
 
     private void toast(String msg) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    }
+
+    private void openWifiSettings() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));
+            } catch (Exception ignored) {
+                toast("Cannot open WiFi settings");
+            }
+        }
     }
 
     @Override
