@@ -197,8 +197,15 @@ public class MainActivity extends Activity {
         bottomBar.setBackgroundColor(0x88000000);
 
         // Gallery button (left) - opens device gallery
-        View galleryBtn = makeCircleButton(dp(48), 0xFF333333);
-        galleryBtn.setOnClickListener(v -> {
+        FrameLayout galleryWrap = new FrameLayout(this);
+        View galleryBg = makeCircleButton(dp(48), 0xFF333333);
+        galleryWrap.addView(galleryBg, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
+        TextView galleryIcon = new TextView(this);
+        galleryIcon.setText("🖼");
+        galleryIcon.setTextSize(20);
+        galleryIcon.setGravity(Gravity.CENTER);
+        galleryWrap.addView(galleryIcon, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
+        galleryWrap.setOnClickListener(v -> {
             try {
                 Intent gallery = new Intent(Intent.ACTION_VIEW);
                 gallery.setType("image/*");
@@ -214,7 +221,7 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        bottomBar.addView(galleryBtn, circleLP(dp(48)));
+        bottomBar.addView(galleryWrap, circleLP(dp(48)));
 
         // Spacer
         View sp1 = new View(this);
