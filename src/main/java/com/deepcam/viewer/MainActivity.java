@@ -128,9 +128,9 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
-        // Viewfinder — CENTER_CROP fills screen without distortion
+        // Viewfinder — FIT_CENTER shows ALL pixels, black bezel for ratio mismatch (medical: no distortion)
         viewfinder = new ImageView(this);
-        viewfinder.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        viewfinder.setScaleType(ImageView.ScaleType.FIT_CENTER);
         viewfinder.setBackgroundColor(Color.BLACK);
         root.addView(viewfinder, new FrameLayout.LayoutParams(-1, -1));
 
