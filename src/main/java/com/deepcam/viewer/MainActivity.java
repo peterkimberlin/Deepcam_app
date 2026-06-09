@@ -54,16 +54,27 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * DeepCAM Viewer — ESP32-CAM UDP backend.
+ *
+ * Protocol (from Boyyt357/Esp32-cam-simple-opencv-vtx):
+ *   ESP32-CAM sends JPEG frames via UDP to this device on port 2222.
+ *   Each frame is preceded by a 4-byte little-endian length header.
+ *   JPEG data follows in ~1KB chunks.
+ *   The phone listens passively — no control commands needed.
+ *
+ * The ESP32-CAM TX code must have this phone's IP as dest_ip.
+ */
 public class MainActivity extends Activity {
 
-    private static final String CAM_IP = "192.168.10.123";
-    private static final int CONTROL_PORT = 50000;
-    private static final int VIDEO_PORT = 8030;
+    // ESP32-CAM UDP protocol constants
+    private static final int LISTEN_PORT = 2222;       // must match dest_port in ESP32 TX code
+    private static final int CHUNK_SIZE = 2048;         // max UDP packet size from ESP32
 
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    // UI
+    // UI (identical to WiFi Look version)
     private ImageView viewfinder;
     private TextView statusText;
     private TextView fpsText;
@@ -76,16 +87,13 @@ public class MainActivity extends Activity {
     private volatile boolean running = false;
     private volatile boolean recording = false;
     private volatile Network wifiNetwork = null;
-    private volatile DatagramSocket controlSocket = null;
+    private volatile DatagramSocket videoSocket = null;
     private volatile byte[] latestFrame = null;
     private final AtomicInteger frameCount = new AtomicInteger(0);
     private volatile long firstFrameTime = 0;
     private volatile long recordStartTime = 0;
     private volatile int recordedFrames = 0;
     private File recordDir = null;
-    private volatile int cmdId = 0x04D3;
-    private volatile boolean keepAliveRunning = false;
-    private static final int MAX_RECONNECT = 999;
 
     // Auto-connect
     private final Runnable autoConnectCheck = new Runnable() {
@@ -123,19 +131,19 @@ public class MainActivity extends Activity {
         if (f) hideSystemUI();
     }
 
-    // ── Camera-style UI ──
+    // ── Camera-style UI (same as WiFi Look version) ──
 
     private void buildCameraUI() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
-        // Viewfinder — FIT_CENTER shows ALL pixels, black bezel for ratio mismatch (medical: no distortion)
+        // Viewfinder
         viewfinder = new ImageView(this);
         viewfinder.setScaleType(ImageView.ScaleType.FIT_CENTER);
         viewfinder.setBackgroundColor(Color.BLACK);
         root.addView(viewfinder, new FrameLayout.LayoutParams(-1, -1));
 
-        // Top bar (semi-transparent)
+        // Top bar
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -145,9 +153,7 @@ public class MainActivity extends Activity {
         // DeepCAM logo
         ImageView logo = new ImageView(this);
         int logoId = getResources().getIdentifier("logo_deepcam", "drawable", getPackageName());
-        if (logoId != 0) {
-            logo.setImageResource(logoId);
-        }
+        if (logoId != 0) logo.setImageResource(logoId);
         logo.setAdjustViewBounds(true);
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(120), dp(36));
         logoLp.setMarginEnd(dp(8));
@@ -155,7 +161,7 @@ public class MainActivity extends Activity {
         topBar.addView(logo, logoLp);
 
         statusText = new TextView(this);
-        statusText.setText("⏳ Connecting...");
+        statusText.setText("⏳ Waiting for ESP32-CAM...");
         statusText.setTextColor(0xFFFFCC00);
         statusText.setTextSize(11);
         statusText.setOnClickListener(v -> openWifiSettings());
@@ -168,27 +174,21 @@ public class MainActivity extends Activity {
         fpsText.setGravity(Gravity.END);
         topBar.addView(fpsText, new LinearLayout.LayoutParams(-2, -2));
 
-        // Bezel/Full toggle switch
+        // Bezel/Full toggle
         Switch scaleSwitch = new Switch(this);
-        scaleSwitch.setText("Full");
+        scaleSwitch.setText("Fit");
         scaleSwitch.setTextColor(0xCCFFFFFF);
         scaleSwitch.setTextSize(10);
-        scaleSwitch.setChecked(false); // default = bezel (FIT_CENTER)
+        scaleSwitch.setChecked(false);
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(-2, -2);
         swLp.setMarginStart(dp(12));
         scaleSwitch.setOnCheckedChangeListener((btn, checked) -> {
-            if (checked) {
-                viewfinder.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                scaleSwitch.setText("Full");
-            } else {
-                viewfinder.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                scaleSwitch.setText("Fit");
-            }
+            viewfinder.setScaleType(checked ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
+            scaleSwitch.setText(checked ? "Full" : "Fit");
         });
-        scaleSwitch.setText("Fit");
         topBar.addView(scaleSwitch, swLp);
 
-        // Rotate 90° button
+        // Rotate button
         TextView rotateBtn = new TextView(this);
         rotateBtn.setText("↻");
         rotateBtn.setTextColor(0xCCFFFFFF);
@@ -197,14 +197,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rotLp = new LinearLayout.LayoutParams(dp(36), dp(36));
         rotLp.setMarginStart(dp(8));
         rotLp.gravity = Gravity.CENTER_VERTICAL;
-        rotateBtn.setOnClickListener(v -> {
-            float r = (viewfinder.getRotation() + 90) % 360;
-            viewfinder.setRotation(r);
-        });
+        rotateBtn.setOnClickListener(v -> viewfinder.setRotation((viewfinder.getRotation() + 90) % 360));
         topBar.addView(rotateBtn, rotLp);
 
-        FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        root.addView(topBar, topLp);
+        root.addView(topBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         // Bottom bar
         LinearLayout bottomBar = new LinearLayout(this);
@@ -213,10 +209,9 @@ public class MainActivity extends Activity {
         bottomBar.setPadding(dp(24), dp(16), dp(24), dp(32));
         bottomBar.setBackgroundColor(0x88000000);
 
-        // Gallery button (left) - opens device gallery
+        // Gallery button
         FrameLayout galleryWrap = new FrameLayout(this);
-        View galleryBg = makeCircleButton(dp(48), 0xFF333333);
-        galleryWrap.addView(galleryBg, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
+        galleryWrap.addView(makeCircleButton(dp(48), 0xFF333333), new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
         TextView galleryIcon = new TextView(this);
         galleryIcon.setText("🖼");
         galleryIcon.setTextSize(20);
@@ -230,21 +225,15 @@ public class MainActivity extends Activity {
                 startActivity(gallery);
             } catch (Exception e) {
                 try {
-                    Intent pick = new Intent(Intent.ACTION_PICK,
-                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-                    startActivity(pick);
-                } catch (Exception e2) {
-                    toast("No gallery app found");
-                }
+                    startActivity(new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI));
+                } catch (Exception e2) { toast("No gallery app found"); }
             }
         });
         bottomBar.addView(galleryWrap, circleLP(dp(48)));
 
-        // Spacer
-        View sp1 = new View(this);
-        bottomBar.addView(sp1, new LinearLayout.LayoutParams(0, 1, 1));
+        bottomBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
 
-        // Capture button (center, large white ring)
+        // Capture button
         FrameLayout captureWrap = new FrameLayout(this);
         View outerRing = makeCircleButton(dp(72), Color.TRANSPARENT);
         GradientDrawable ringBg = new GradientDrawable();
@@ -252,30 +241,24 @@ public class MainActivity extends Activity {
         ringBg.setStroke(dp(4), Color.WHITE);
         outerRing.setBackground(ringBg);
         captureWrap.addView(outerRing, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
-
         captureBtn = makeCircleButton(dp(60), Color.WHITE);
         captureBtn.setOnClickListener(v -> capturePhoto());
         captureWrap.addView(captureBtn, new FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER));
         bottomBar.addView(captureWrap, circleLP(dp(72)));
 
-        // Spacer
-        View sp2 = new View(this);
-        bottomBar.addView(sp2, new LinearLayout.LayoutParams(0, 1, 1));
+        bottomBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
 
-        // Record button (right, red dot)
+        // Record button
         FrameLayout recWrap = new FrameLayout(this);
         recordBtn = makeCircleButton(dp(48), 0xFF333333);
         recWrap.addView(recordBtn, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
-
         recordDot = makeCircleButton(dp(20), 0xFFFF3333);
         recWrap.addView(recordDot, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
         recordBtn.setOnClickListener(v -> toggleRecording());
         recordDot.setOnClickListener(v -> toggleRecording());
-
         bottomBar.addView(recWrap, circleLP(dp(48)));
 
-        FrameLayout.LayoutParams botLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        root.addView(bottomBar, botLp);
+        root.addView(bottomBar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
         // Record timer overlay
         recordTimer = new TextView(this);
@@ -337,22 +320,17 @@ public class MainActivity extends Activity {
                 @Override public void onAvailable(Network net) {
                     wifiNetwork = net;
                     try { cm.bindProcessToNetwork(net); } catch (Exception ignored) {}
-                    // Auto-connect as soon as WiFi is available
                     handler.postDelayed(() -> tryAutoConnect(), 500);
                 }
                 @Override public void onLost(Network net) {
                     if (net.equals(wifiNetwork)) {
                         wifiNetwork = null;
                         try { cm.bindProcessToNetwork(null); } catch (Exception ignored) {}
-                        handler.post(() -> {
-                            setStatus("⚠ WiFi lost", 0xFFFF6600);
-                            stopStream();
-                        });
+                        handler.post(() -> { setStatus("⚠ WiFi lost", 0xFFFF6600); stopStream(); });
                     }
                 }
             });
         } catch (Exception e) {
-            // Fallback
             try {
                 ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
                 NetworkRequest req = new NetworkRequest.Builder()
@@ -370,83 +348,35 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ── Auto-connect ──
+    // ── Auto-connect (ESP32-CAM: just start listening) ──
 
     private void tryAutoConnect() {
         if (running) return;
-        setStatus("⏳ Searching camera...", 0xFFFFCC00);
-
-        // Quick check: is WiFi SSID "WiFiLook*"?
-        try {
-            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            WifiInfo info = wm.getConnectionInfo();
-            if (info != null) {
-                String ssid = info.getSSID();
-                if (ssid != null) {
-                    ssid = ssid.replace("\"", "");
-                    if (ssid.startsWith("WiFiLook")) {
-                        setStatus("📶 " + ssid, 0xFF00CC66);
-                        startStream();
-                        return;
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
-
-        // Fallback: UDP probe
-        io.execute(() -> {
-            try {
-                DatagramSocket probe = new DatagramSocket();
-                probe.setSoTimeout(1500);
-                Network net = wifiNetwork;
-                if (net != null) net.bindSocket(probe);
-
-                byte[] cmd = new byte[14];
-                System.arraycopy("SETCMD".getBytes(), 0, cmd, 0, 6);
-                cmd[6] = (byte)0x01; cmd[7] = 0x00;
-                cmd[10] = 0x09;
-                InetAddress cam = InetAddress.getByName(CAM_IP);
-                probe.send(new DatagramPacket(cmd, cmd.length, cam, CONTROL_PORT));
-
-                byte[] buf = new byte[256];
-                DatagramPacket resp = new DatagramPacket(buf, buf.length);
-                probe.receive(resp);
-                probe.close();
-
-                handler.post(() -> {
-                    setStatus("📶 Camera found", 0xFF00CC66);
-                    startStream();
-                });
-            } catch (Exception e) {
-                handler.post(() -> setStatus("⏳ No camera — retrying...", 0xFFFFCC00));
-            }
-        });
+        setStatus("⏳ Listening on UDP:" + LISTEN_PORT + "...", 0xFFFFCC00);
+        startStream();
     }
 
-    // ── Stream control (V3: auto-reconnect) ──
+    // ── Stream control ──
 
     private void startStream() {
         if (running) return;
         running = true;
         frameCount.set(0);
         firstFrameTime = 0;
-        setStatus("● Live", 0xFF00FF66);
         io.execute(this::reconnectLoop);
     }
 
     private void stopStream() {
         running = false;
-        keepAliveRunning = false;
         if (recording) toggleRecording();
-        DatagramSocket s = controlSocket;
-        controlSocket = null;
+        DatagramSocket s = videoSocket;
+        videoSocket = null;
         try { if (s != null && !s.isClosed()) s.close(); } catch (Exception ignored) {}
     }
 
-    /** V3: Auto-reconnect wrapper — restarts stream on drop */
     private void reconnectLoop() {
         int attempt = 0;
-        while (running && attempt < MAX_RECONNECT) {
+        while (running && attempt < 999) {
             attempt++;
             final int att = attempt;
             if (attempt > 1) {
@@ -459,108 +389,85 @@ public class MainActivity extends Activity {
         handler.post(() -> setStatus("⏹ Disconnected", 0xFFFF6600));
     }
 
-    // ── Protocol (SETCMD + heartbeat) ──
-
-    private byte[] mkConfig(int id) {
-        byte[] p = new byte[18];
-        System.arraycopy("SETCMD".getBytes(), 0, p, 0, 6);
-        p[6] = (byte)(id & 0xFF); p[7] = (byte)((id >> 8) & 0xFF);
-        p[10] = (byte)0x90; p[12] = 0x04;
-        return p;
-    }
-
-    private byte[] mkQuery(int id) {
-        byte[] p = new byte[14];
-        System.arraycopy("SETCMD".getBytes(), 0, p, 0, 6);
-        p[6] = (byte)(id & 0xFF); p[7] = (byte)((id >> 8) & 0xFF);
-        p[10] = 0x09;
-        return p;
-    }
-
-    private byte[] mkHeartbeat() {
-        byte[] p = new byte[24];
-        p[0] = (byte)0x99; p[1] = (byte)0x99; p[2] = 0x01;
-        return p;
-    }
-
-    private byte[] mkVideoStart(int id) {
-        byte[] p = new byte[24];
-        p[0] = (byte)0x99; p[1] = (byte)0x99; p[2] = 0x02; p[3] = 0x10;
-        p[4] = (byte)(id & 0xFF); p[5] = (byte)((id >> 8) & 0xFF);
-        return p;
-    }
+    // ══════════════════════════════════════════════════════════════════════
+    // ── ESP32-CAM UDP Protocol ──
+    //
+    // 1. ESP32 sends 4-byte header (little-endian uint32 = JPEG frame size)
+    // 2. ESP32 sends JPEG data in ~1KB chunks
+    // 3. Once we receive frame_len bytes → decode JPEG → display
+    //
+    // No control commands needed — ESP32 streams autonomously.
+    // ══════════════════════════════════════════════════════════════════════
 
     private void streamLoop() {
         DatagramSocket sock = null;
         try {
-            sock = new DatagramSocket();
+            sock = new DatagramSocket(null);
+            sock.setReuseAddress(true);
+            sock.bind(new InetSocketAddress(LISTEN_PORT));
+            sock.setSoTimeout(5000);
+
             Network net = wifiNetwork;
             if (net != null) net.bindSocket(sock);
-            controlSocket = sock;
-            InetAddress cam = InetAddress.getByName(CAM_IP);
+            videoSocket = sock;
 
-            // Init sequence
-            cmdId = 0x04D3;
-            byte[] hb = mkHeartbeat();
-            byte[][] init = {
-                mkConfig(cmdId), mkQuery(cmdId+1), mkQuery(cmdId+1), mkQuery(cmdId+1),
-                mkConfig(cmdId+2), mkQuery(cmdId+3), mkQuery(cmdId+3), mkQuery(cmdId+3),
-                mkConfig(cmdId+4), mkQuery(cmdId+5), mkConfig(cmdId+6),
-            };
-            for (byte[] c : init) {
-                if (!running) return;
-                sock.send(new DatagramPacket(c, c.length, cam, CONTROL_PORT));
-                sock.send(new DatagramPacket(hb, hb.length, cam, VIDEO_PORT));
-                Thread.sleep(50);
-            }
-            cmdId += 7;
+            handler.post(() -> setStatus("📡 Listening UDP:" + LISTEN_PORT, 0xFF00CC66));
 
-            // Video start
-            sock.send(new DatagramPacket(mkVideoStart(cmdId++), 24, cam, CONTROL_PORT));
-            sock.send(new DatagramPacket(mkQuery(cmdId++), 14, cam, CONTROL_PORT));
-            sock.send(new DatagramPacket(mkVideoStart(cmdId++), 24, cam, CONTROL_PORT));
-
-            // V3: Start SEPARATE keep-alive thread
-            final DatagramSocket ksock = sock;
-            final InetAddress kcam = cam;
-            keepAliveRunning = true;
-            io.execute(() -> keepAliveLoop(ksock, kcam));
-
-            // Receive-only loop (no send — keep-alive is in its own thread)
-            sock.setSoTimeout(3000);
-            byte[] buf = new byte[65535];
+            byte[] buf = new byte[CHUNK_SIZE];
             DatagramPacket pkt = new DatagramPacket(buf, buf.length);
-            ByteArrayOutputStream frameBuf = new ByteArrayOutputStream(128 * 1024);
+
+            ByteArrayOutputStream frameBuf = new ByteArrayOutputStream(64 * 1024);
+            int frameLen = 0;
             int timeoutCount = 0;
+            boolean gotFirstFrame = false;
 
             while (running && !sock.isClosed()) {
                 try {
                     sock.receive(pkt);
                     timeoutCount = 0;
-                    int len = pkt.getLength(), off = pkt.getOffset();
-                    if (len < 24) continue;
+                    int len = pkt.getLength();
 
-                    if ((buf[off] & 0xFF) == 0x66) {
-                        int type = buf[off + 1] & 0xFF;
-                        if (type == 0x01) {
-                            if (frameBuf.size() > 100) {
-                                byte[] jpg = frameBuf.toByteArray();
-                                // V3: Validate JPEG SOI (FF D8) + EOI (FF D9)
-                                int jl = jpg.length;
-                                if (jl > 4
-                                    && (jpg[0] & 0xFF) == 0xFF && (jpg[1] & 0xFF) == 0xD8
-                                    && (jpg[jl-2] & 0xFF) == 0xFF && (jpg[jl-1] & 0xFF) == 0xD9) {
-                                    deliverFrame(jpg);
-                                }
+                    if (!gotFirstFrame) {
+                        gotFirstFrame = true;
+                        final String src = pkt.getAddress().getHostAddress();
+                        handler.post(() -> setStatus("● Live — ESP32 " + src, 0xFF00FF66));
+                    }
+
+                    // 4-byte packet = new frame header (frame length, little-endian)
+                    if (len == 4) {
+                        // Deliver previous frame if buffered
+                        if (frameLen > 0 && frameBuf.size() >= frameLen) {
+                            deliverFrame(frameBuf.toByteArray());
+                        }
+
+                        frameLen = ByteBuffer.wrap(buf, 0, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
+                        frameBuf.reset();
+                        continue;
+                    }
+
+                    // Data chunk — accumulate
+                    if (frameLen > 0) {
+                        frameBuf.write(buf, 0, len);
+
+                        if (frameBuf.size() >= frameLen) {
+                            byte[] jpg = frameBuf.toByteArray();
+                            // Trim to exact frame length
+                            if (jpg.length > frameLen) {
+                                byte[] trimmed = new byte[frameLen];
+                                System.arraycopy(jpg, 0, trimmed, 0, frameLen);
+                                jpg = trimmed;
                             }
+                            deliverFrame(jpg);
                             frameBuf.reset();
-                            frameBuf.write(buf, off + 24, len - 24);
-                        } else if (type == 0x03) {
-                            frameBuf.write(buf, off + 24, len - 24);
+                            frameLen = 0;
                         }
                     }
+
                 } catch (java.net.SocketTimeoutException e) {
-                    if (++timeoutCount > 5) break; // 5 x 3s = 15s no data
+                    if (++timeoutCount > 6) break; // 30s no data → reconnect
+                    if (!gotFirstFrame) {
+                        handler.post(() -> setStatus("⏳ Waiting for ESP32-CAM on UDP:" + LISTEN_PORT + "...", 0xFFFFCC00));
+                    }
                 }
             }
         } catch (Exception e) {
@@ -569,38 +476,13 @@ public class MainActivity extends Activity {
                 handler.post(() -> setStatus("⚠ " + msg, 0xFFFF6600));
             }
         } finally {
-            keepAliveRunning = false;
-            DatagramSocket s = controlSocket;
-            controlSocket = null;
+            DatagramSocket s = videoSocket;
+            videoSocket = null;
             try { if (s != null && !s.isClosed()) s.close(); } catch (Exception ignored) {}
-            // Don't set running=false here — reconnectLoop handles that
         }
     }
 
-    /** V3: Dedicated keep-alive thread — never blocked by receive() */
-    private void keepAliveLoop(DatagramSocket sock, InetAddress cam) {
-        byte[] hb = mkHeartbeat();
-        long lastHb = 0;
-        try {
-            while (keepAliveRunning && running && !sock.isClosed()) {
-                long now = System.currentTimeMillis();
-                // SETCMD config every 200ms
-                try {
-                    sock.send(new DatagramPacket(mkConfig(cmdId++), 18, cam, CONTROL_PORT));
-                } catch (Exception ignored) { break; }
-                // Heartbeat every 1s
-                if (now - lastHb > 1000) {
-                    try {
-                        sock.send(new DatagramPacket(hb, 24, cam, VIDEO_PORT));
-                    } catch (Exception ignored) { break; }
-                    lastHb = now;
-                }
-                Thread.sleep(200);
-            }
-        } catch (InterruptedException ignored) {}
-    }
-
-    // ── Frame delivery ──
+    // ── Frame delivery (identical to WiFi Look version) ──
 
     private volatile boolean framePending = false;
     private Bitmap currentBitmap = null;
@@ -610,7 +492,6 @@ public class MainActivity extends Activity {
         int fc = frameCount.incrementAndGet();
         if (firstFrameTime == 0) firstFrameTime = System.currentTimeMillis();
 
-        // Skip if previous frame hasn't been displayed yet (prevent queue pile-up)
         if (framePending) return;
 
         Bitmap bmp = BitmapFactory.decodeByteArray(jpg, 0, jpg.length);
@@ -618,7 +499,6 @@ public class MainActivity extends Activity {
 
         latestFrame = jpg;
 
-        // Save frame if recording
         if (recording && recordDir != null) {
             recordedFrames++;
             try {
@@ -629,7 +509,6 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {}
         }
 
-        // Update UI — swap bitmap atomically, recycle old one
         framePending = true;
         final Bitmap newBmp = bmp;
         final int fcount = fc;
@@ -640,7 +519,6 @@ public class MainActivity extends Activity {
             if (old != null && old != newBmp) old.recycle();
             framePending = false;
 
-            // Throttle FPS text updates to every 500ms
             long now = System.currentTimeMillis();
             if (now - lastFpsUpdate > 500) {
                 lastFpsUpdate = now;
@@ -657,7 +535,6 @@ public class MainActivity extends Activity {
         byte[] frame = latestFrame;
         if (frame == null) { toast("No frame available"); return; }
 
-        // Flash animation
         viewfinder.setColorFilter(0x88FFFFFF);
         handler.postDelayed(() -> viewfinder.clearColorFilter(), 150);
 
@@ -695,7 +572,6 @@ public class MainActivity extends Activity {
 
     private void toggleRecording() {
         if (!recording) {
-            // Start recording
             String ts = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
             recordDir = new File(getExternalFilesDir(null), "VID_" + ts);
             recordDir.mkdirs();
@@ -704,28 +580,20 @@ public class MainActivity extends Activity {
             recording = true;
 
             recordTimer.setVisibility(View.VISIBLE);
-            // Change capture button to red
             GradientDrawable red = new GradientDrawable();
             red.setShape(GradientDrawable.OVAL);
             red.setColor(0xFFFF3333);
             captureBtn.setBackground(red);
-
-            // Animate record dot
             handler.post(recordTimerUpdate);
             toast("⏺ Recording started");
         } else {
-            // Stop recording
             recording = false;
             recordTimer.setVisibility(View.GONE);
-
             GradientDrawable white = new GradientDrawable();
             white.setShape(GradientDrawable.OVAL);
             white.setColor(Color.WHITE);
             captureBtn.setBackground(white);
-
-            final int frames = recordedFrames;
-            final File dir = recordDir;
-            toast("⏹ Recorded " + frames + " frames → " + (dir != null ? dir.getName() : ""));
+            toast("⏹ Recorded " + recordedFrames + " frames → " + (recordDir != null ? recordDir.getName() : ""));
         }
     }
 
@@ -733,26 +601,21 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (!recording) return;
             long elapsed = (System.currentTimeMillis() - recordStartTime) / 1000;
-            long min = elapsed / 60, sec = elapsed % 60;
-            recordTimer.setText(String.format(Locale.US, "● REC %02d:%02d", min, sec));
+            recordTimer.setText(String.format(Locale.US, "● REC %02d:%02d", elapsed / 60, elapsed % 60));
             handler.postDelayed(this, 500);
         }
     };
 
-    // ── BT Shutter (KeyEvent) ──
+    // ── BT Shutter ──
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_CAMERA) {
-            if (event.getRepeatCount() == 0) {
-                capturePhoto();
-            }
+            if (event.getRepeatCount() == 0) capturePhoto();
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            if (event.getRepeatCount() == 0) {
-                toggleRecording();
-            }
+            if (event.getRepeatCount() == 0) toggleRecording();
             return true;
         }
         return super.onKeyDown(keyCode, event);
@@ -761,37 +624,26 @@ public class MainActivity extends Activity {
     // ── Helpers ──
 
     private void setStatus(String text, int color) {
-        if (statusText != null) {
-            statusText.setText(text);
-            statusText.setTextColor(color);
-        }
+        if (statusText != null) { statusText.setText(text); statusText.setTextColor(color); }
     }
 
-    private void toast(String msg) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
-    }
+    private void toast(String msg) { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show(); }
 
     private void openWifiSettings() {
-        try {
-            startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));
-        } catch (Exception e) {
-            try {
-                startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));
-            } catch (Exception ignored) {
-                toast("Cannot open WiFi settings");
-            }
+        try { startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); }
+        catch (Exception e) {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)); }
+            catch (Exception ignored) { toast("Cannot open WiFi settings"); }
         }
     }
 
-    @Override
-    protected void onResume() {
+    @Override protected void onResume() {
         super.onResume();
         hideSystemUI();
         if (!running) handler.postDelayed(autoConnectCheck, 1000);
     }
 
-    @Override
-    protected void onPause() {
+    @Override protected void onPause() {
         super.onPause();
         handler.removeCallbacks(autoConnectCheck);
     }
@@ -801,8 +653,8 @@ public class MainActivity extends Activity {
         running = false;
         recording = false;
         handler.removeCallbacksAndMessages(null);
-        DatagramSocket s = controlSocket;
-        controlSocket = null;
+        DatagramSocket s = videoSocket;
+        videoSocket = null;
         try { if (s != null && !s.isClosed()) s.close(); } catch (Exception ignored) {}
         io.shutdownNow();
         super.onDestroy();
