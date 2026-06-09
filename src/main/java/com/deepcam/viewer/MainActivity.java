@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
         topBar.addView(logo, logoLp);
 
         statusText = new TextView(this);
-        statusText.setText("⏳ Waiting for ESP32-CAM...");
+        statusText.setText("⏳ Connect to DeepCAM WiFi");
         statusText.setTextColor(0xFFFFCC00);
         statusText.setTextSize(11);
         statusText.setOnClickListener(v -> openWifiSettings());
@@ -348,11 +348,30 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ── Auto-connect (ESP32-CAM: just start listening) ──
+    // ── Auto-connect (ESP32-CAM AP mode) ──
 
     private void tryAutoConnect() {
         if (running) return;
-        setStatus("⏳ Listening on UDP:" + LISTEN_PORT + "...", 0xFFFFCC00);
+
+        // Check if connected to DeepCAM AP
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            WifiInfo info = wm.getConnectionInfo();
+            if (info != null) {
+                String ssid = info.getSSID();
+                if (ssid != null) {
+                    ssid = ssid.replace("\"", "");
+                    if (ssid.startsWith("DeepCAM") || ssid.startsWith("WiFiLook")) {
+                        setStatus("📶 " + ssid + " — listening...", 0xFF00CC66);
+                        startStream();
+                        return;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // Not on DeepCAM WiFi yet — start listening anyway
+        setStatus("⏳ Connect to DeepCAM WiFi", 0xFFFFCC00);
         startStream();
     }
 
