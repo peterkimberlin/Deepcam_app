@@ -1,7 +1,0 @@
-com.deepcam.viewer-pngs-0 /Users/test/Downloads/app 4/build/generated/res/pngs/debug
-com.deepcam.viewer-resValues-1 /Users/test/Downloads/app 4/build/generated/res/resValues/debug
-com.deepcam.viewer-packageDebugResources-2 /Users/test/Downloads/app 4/build/intermediates/incremental/debug/packageDebugResources/merged.dir
-com.deepcam.viewer-packageDebugResources-3 /Users/test/Downloads/app 4/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
-com.deepcam.viewer-debug-4 /Users/test/Downloads/app 4/build/intermediates/merged_res/debug/mergeDebugResources
-com.deepcam.viewer-debug-5 /Users/test/Downloads/app 4/src/debug/res
-com.deepcam.viewer-main-6 /Users/test/Downloads/app 4/src/main/res

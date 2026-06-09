@@ -1,6 +1,20 @@
+# Build outputs
 build/
+*.apk
+*.aab
+
+# Gradle
 .gradle/
-local.properties
-*.iml
+gradle/wrapper/gradle-wrapper.jar
+
+# IDE
 .idea/
+*.iml
+.vscode/
+
+# Local config
+local.properties
+
+# OS
 .DS_Store
+Thumbs.db
